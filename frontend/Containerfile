@@ -1,0 +1,49 @@
+# Multi-stage build for React frontend
+FROM node:18-alpine AS builder
+
+WORKDIR /app
+
+# Copy package files
+COPY package.json package-lock.json* ./
+
+# Install dependencies
+RUN npm ci
+
+# Copy source code
+COPY . .
+
+# Accept build arguments for service URLs (for OpenShift)
+# These will be available as environment variables during build
+ARG VITE_VECTOR_GATEWAY_URL
+ARG VITE_PLAN_SERVICE_URL
+ARG VITE_CHUNKER_SERVICE_URL
+ARG VITE_EMBEDDING_SERVICE_URL
+ARG VITE_DOCLING_URL
+ARG VITE_AUTH_TOKEN
+
+# Set as environment variables for Vite build
+ENV VITE_VECTOR_GATEWAY_URL=$VITE_VECTOR_GATEWAY_URL
+ENV VITE_PLAN_SERVICE_URL=$VITE_PLAN_SERVICE_URL
+ENV VITE_CHUNKER_SERVICE_URL=$VITE_CHUNKER_SERVICE_URL
+ENV VITE_EMBEDDING_SERVICE_URL=$VITE_EMBEDDING_SERVICE_URL
+ENV VITE_DOCLING_URL=$VITE_DOCLING_URL
+ENV VITE_AUTH_TOKEN=$VITE_AUTH_TOKEN
+
+# Build the application
+RUN npm run build
+
+# Production stage with nginx
+FROM nginx:alpine
+
+# Copy built assets from builder
+COPY --from=builder /app/dist /usr/share/nginx/html
+
+# Copy nginx configuration
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+
+# Expose port 8080 (OpenShift default)
+EXPOSE 8080
+
+# Start nginx
+CMD ["nginx", "-g", "daemon off;"]
+
